@@ -1,0 +1,29 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup Label="Security pins (transitive)">
+    <!-- itext and PDFsharp pull 8.0.1, which has known vulnerabilities. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Label="PDF engines">
+    <!-- Viewing: PDFium (BSD/Apache), ships win-x64 native pdfium.dll -->
+    <PackageVersion Include="PDFiumCore" Version="4688.0.0" />
+    <!-- Creating/editing: iText Core 9 (AGPL, personal use only) -->
+    <PackageVersion Include="itext" Version="9.8.1.1" />
+    <PackageVersion Include="itext.bouncy-castle-adapter" Version="9.8.1.1" />
+    <!-- Fallback editing engine (MIT) -->
+    <PackageVersion Include="PDFsharp" Version="6.2.4" />
+  </ItemGroup>
+  <ItemGroup Label="App">
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+  <ItemGroup Label="Tests">
+    <!-- Runs on Microsoft.Testing.Platform (see global.json), no VSTest packages needed. -->
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Windows-only app; PDFium native binaries are win-x64. -->
+    <PlatformTarget>x64</PlatformTarget>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Company>Diego Francisco</Company>
+    <Product>PDF Editor</Product>
+    <Version>0.0.1</Version>
+  </PropertyGroup>
+</Project>
