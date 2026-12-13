@@ -7,34 +7,279 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="{Binding WindowTitle}"
-        Width="1000" Height="800"
+        Width="1200" Height="850"
         WindowStartupLocation="CenterScreen">
+
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+    <Style x:Key="WhenDocument" TargetType="FrameworkElement">
+      <Setter Property="Visibility" Value="Collapsed" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding HasDocument}" Value="True">
+          <Setter Property="Visibility" Value="Visible" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
+
+  <Window.CommandBindings>
+    <CommandBinding Command="ApplicationCommands.Find" Executed="Find_Executed" />
+  </Window.CommandBindings>
 
   <Window.InputBindings>
     <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenCommand}" />
+    <KeyBinding Key="C" Modifiers="Control" Command="{Binding CopyCommand}" />
+    <KeyBinding Key="F3" Command="{Binding FindNextCommand}" />
+    <KeyBinding Key="F3" Modifiers="Shift" Command="{Binding FindPreviousCommand}" />
+    <KeyBinding Key="OemPlus" Modifiers="Control" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Key="Add" Modifiers="Control" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Key="OemMinus" Modifiers="Control" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Key="Subtract" Modifiers="Control" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Key="D0" Modifiers="Control" Command="{Binding FitPageCommand}" />
+    <KeyBinding Key="D1" Modifiers="Control" Command="{Binding ActualSizeCommand}" />
+    <KeyBinding Key="D2" Modifiers="Control" Command="{Binding FitWidthCommand}" />
   </Window.InputBindings>
 
   <DockPanel>
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem Header="_Open..." Command="{Binding OpenCommand}" InputGestureText="Ctrl+O" />
+        <MenuItem Header="Open _Recent" ItemsSource="{Binding RecentFiles}"
+                  IsEnabled="{Binding HasRecentFiles}">
+          <MenuItem.ItemContainerStyle>
+            <Style TargetType="MenuItem">
+              <Setter Property="Header" Value="{Binding FileName}" />
+              <Setter Property="ToolTip" Value="{Binding Path}" />
+              <EventSetter Event="Click" Handler="RecentMenuItem_Click" />
+            </Style>
+          </MenuItem.ItemContainerStyle>
+        </MenuItem>
+        <MenuItem Header="_Clear Recent Files" Command="{Binding ClearRecentFilesCommand}"
+                  IsEnabled="{Binding HasRecentFiles}" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="Exit_Click" InputGestureText="Alt+F4" />
+      </MenuItem>
+      <MenuItem Header="_Edit">
+        <MenuItem Header="_Copy" Command="{Binding CopyCommand}" InputGestureText="Ctrl+C" />
+        <Separator />
+        <MenuItem Header="_Find..." Command="ApplicationCommands.Find" InputGestureText="Ctrl+F" />
+        <MenuItem Header="Find _Next" Command="{Binding FindNextCommand}" InputGestureText="F3" />
+        <MenuItem Header="Find _Previous" Command="{Binding FindPreviousCommand}" InputGestureText="Shift+F3" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="Zoom _In" Command="{Binding ZoomInCommand}" InputGestureText="Ctrl++" />
+        <MenuItem Header="Zoom _Out" Command="{Binding ZoomOutCommand}" InputGestureText="Ctrl+-" />
+        <MenuItem Header="_Zoom">
+          <MenuItem Header="50%" Command="{Binding SetZoomPercentCommand}" CommandParameter="50" />
+          <MenuItem Header="75%" Command="{Binding SetZoomPercentCommand}" CommandParameter="75" />
+          <MenuItem Header="100%" Command="{Binding SetZoomPercentCommand}" CommandParameter="100" />
+          <MenuItem Header="125%" Command="{Binding SetZoomPercentCommand}" CommandParameter="125" />
+          <MenuItem Header="150%" Command="{Binding SetZoomPercentCommand}" CommandParameter="150" />
+          <MenuItem Header="200%" Command="{Binding SetZoomPercentCommand}" CommandParameter="200" />
+          <MenuItem Header="400%" Command="{Binding SetZoomPercentCommand}" CommandParameter="400" />
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="_Actual Size" Command="{Binding ActualSizeCommand}" InputGestureText="Ctrl+1" />
+        <MenuItem Header="Fit _Width" Command="{Binding FitWidthCommand}" IsChecked="{Binding IsFitWidth, Mode=OneWay}" InputGestureText="Ctrl+2" />
+        <MenuItem Header="Fit _Page" Command="{Binding FitPageCommand}" IsChecked="{Binding IsFitPage, Mode=OneWay}" InputGestureText="Ctrl+0" />
+        <Separator />
+        <MenuItem Header="_Thumbnails" IsCheckable="True" IsChecked="{Binding ShowThumbnails}" />
+      </MenuItem>
+    </Menu>
+
     <ToolBarTray DockPanel.Dock="Top">
       <ToolBar>
         <Button Content="Open..." Command="{Binding OpenCommand}" ToolTip="Open a PDF (Ctrl+O)" />
+        <Separator />
+        <ToggleButton Content="Thumbnails" IsChecked="{Binding ShowThumbnails}" ToolTip="Show or hide page thumbnails" />
+      </ToolBar>
+      <ToolBar Style="{StaticResource WhenDocument}">
+        <Button Content="&#x25B2;" Command="{Binding PreviousPageCommand}" ToolTip="Previous page" />
+        <Button Content="&#x25BC;" Command="{Binding NextPageCommand}" ToolTip="Next page" />
+        <TextBox Width="44" Margin="4,0,0,0" HorizontalContentAlignment="Center"
+                 Text="{Binding PageNumberText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Go to page (Enter)">
+          <TextBox.InputBindings>
+            <KeyBinding Key="Enter" Command="{Binding GoToPageNumberCommand}" />
+          </TextBox.InputBindings>
+        </TextBox>
+        <TextBlock VerticalAlignment="Center" Margin="4,0">
+          <Run Text="/" /> <Run Text="{Binding PageCount, Mode=OneWay}" />
+        </TextBlock>
+        <Separator />
+        <Button Content="&#x2212;" Command="{Binding ZoomOutCommand}" ToolTip="Zoom out (Ctrl+-)" Width="24" />
+        <TextBlock Text="{Binding ZoomText}" VerticalAlignment="Center" MinWidth="44" TextAlignment="Center" />
+        <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip="Zoom in (Ctrl++)" Width="24" />
+        <!-- Plain buttons (not toggles): the active fit mode is shown in bold, driven only by the view model. -->
+        <Button Content="Fit width" Command="{Binding FitWidthCommand}" ToolTip="Fit width (Ctrl+2)">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource {x:Static ToolBar.ButtonStyleKey}}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFitWidth}" Value="True">
+                  <Setter Property="FontWeight" Value="Bold" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+        <Button Content="Fit page" Command="{Binding FitPageCommand}" ToolTip="Fit page (Ctrl+0)">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource {x:Static ToolBar.ButtonStyleKey}}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFitPage}" Value="True">
+                  <Setter Property="FontWeight" Value="Bold" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+      </ToolBar>
+      <ToolBar Style="{StaticResource WhenDocument}">
+        <TextBlock Text="Find:" VerticalAlignment="Center" Margin="0,0,4,0" />
+        <TextBox x:Name="SearchBox" Width="200"
+                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                 ToolTip="Enter: next match, Shift+Enter: previous, Esc: clear">
+          <TextBox.InputBindings>
+            <KeyBinding Key="Enter" Command="{Binding FindNextCommand}" />
+            <KeyBinding Key="Enter" Modifiers="Shift" Command="{Binding FindPreviousCommand}" />
+            <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
+          </TextBox.InputBindings>
+        </TextBox>
+        <Button Content="&#x25B2;" Command="{Binding FindPreviousCommand}" ToolTip="Previous match (Shift+F3)" />
+        <Button Content="&#x25BC;" Command="{Binding FindNextCommand}" ToolTip="Next match (F3)" />
+        <CheckBox Content="Match case" IsChecked="{Binding MatchCase}" VerticalAlignment="Center" Margin="4,0" />
+        <TextBlock Text="{Binding SearchStatus}" VerticalAlignment="Center" Margin="4,0" MinWidth="80" />
       </ToolBar>
     </ToolBarTray>
 
     <StatusBar DockPanel.Dock="Bottom">
       <StatusBarItem Content="{Binding Status}" />
+      <StatusBarItem HorizontalAlignment="Right" Style="{StaticResource WhenDocument}">
+        <TextBlock>
+          <Run Text="Page" /> <Run Text="{Binding CurrentPageNumber, Mode=OneWay}" />
+          <Run Text="of" /> <Run Text="{Binding PageCount, Mode=OneWay}" />
+          <Run Text="  |  " /><Run Text="{Binding ZoomText, Mode=OneWay}" />
+        </TextBlock>
+      </StatusBarItem>
     </StatusBar>
 
-    <ScrollViewer Background="#FF525659"
-                  HorizontalScrollBarVisibility="Auto"
-                  VerticalScrollBarVisibility="Auto">
-      <Border Margin="24" HorizontalAlignment="Center" VerticalAlignment="Top" Background="White">
-        <Border.Effect>
-          <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.4" />
-        </Border.Effect>
-        <Image Source="{Binding PageImage}" Stretch="None" SnapsToDevicePixels="True"
-               RenderOptions.BitmapScalingMode="HighQuality" />
-      </Border>
-    </ScrollViewer>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Thumbnails: virtualized, so only visible thumbnails are created and rendered. -->
+      <ListBox x:Name="ThumbnailList" Grid.Column="0" Width="170"
+               Visibility="{Binding ShowThumbnails, Converter={StaticResource BoolToVisibility}}"
+               ItemsSource="{Binding Pages}"
+               SelectedItem="{Binding CurrentPage, Mode=OneWay}"
+               SelectionChanged="ThumbnailList_SelectionChanged"
+               Background="#FF3C3F41" BorderThickness="0"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               VirtualizingPanel.IsVirtualizing="True"
+               VirtualizingPanel.VirtualizationMode="Standard">
+        <ListBox.ItemContainerStyle>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="6" />
+            <EventSetter Event="Loaded" Handler="Thumbnail_Loaded" />
+            <EventSetter Event="Unloaded" Handler="Thumbnail_Unloaded" />
+          </Style>
+        </ListBox.ItemContainerStyle>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="{x:Type vm:PageViewModel}">
+            <StackPanel>
+              <Border Background="White" Width="{x:Static vm:PageViewModel.ThumbnailWidth}" Height="{Binding ThumbnailHeight}">
+                <Image Source="{Binding Thumbnail}" Stretch="Fill" />
+              </Border>
+              <TextBlock Text="{Binding Number}" Foreground="White" HorizontalAlignment="Center" Margin="0,3,0,0" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Continuous view: every page has a fixed-size placeholder; bitmaps exist only near the viewport. -->
+      <ScrollViewer x:Name="PageScroller" Grid.Column="1" Background="#FF525659"
+                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Visible"
+                    ScrollChanged="PageScroller_ScrollChanged"
+                    PreviewMouseWheel="PageScroller_PreviewMouseWheel"
+                    FocusVisualStyle="{x:Null}">
+        <ItemsControl ItemsSource="{Binding Pages}" Margin="16,16,16,4" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type vm:PageViewModel}">
+              <Grid Width="{Binding Width}" Height="{Binding Height}" Margin="0,0,0,12"
+                    HorizontalAlignment="Center" Background="White" Cursor="IBeam"
+                    MouseLeftButtonDown="Page_MouseLeftButtonDown"
+                    MouseMove="Page_MouseMove"
+                    MouseLeftButtonUp="Page_MouseLeftButtonUp">
+                <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                <ItemsControl ItemsSource="{Binding Overlays}" IsHitTestVisible="False">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <Canvas />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                      <Setter Property="Canvas.Left" Value="{Binding X}" />
+                      <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                    </Style>
+                  </ItemsControl.ItemContainerStyle>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:OverlayRect}">
+                      <Rectangle x:Name="Box" Width="{Binding Width}" Height="{Binding Height}" Fill="#66FFD400" />
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Kind}" Value="CurrentMatch">
+                          <Setter TargetName="Box" Property="Fill" Value="#88FF7A00" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="Selection">
+                          <Setter TargetName="Box" Property="Fill" Value="#553390FF" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- Start screen -->
+      <StackPanel Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="360">
+        <StackPanel.Style>
+          <Style TargetType="StackPanel">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding HasDocument}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </StackPanel.Style>
+        <Button Content="Open a PDF...  (Ctrl+O)" Command="{Binding OpenCommand}" Padding="16,8" FontSize="14" />
+        <TextBlock Text="Recent files" Foreground="White" FontWeight="SemiBold" Margin="0,24,0,6"
+                   Visibility="{Binding HasRecentFiles, Converter={StaticResource BoolToVisibility}}" />
+        <ItemsControl ItemsSource="{Binding RecentFiles}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type vm:RecentFileItem}">
+              <Button Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                      CommandParameter="{Binding Path}" ToolTip="{Binding Path}"
+                      HorizontalContentAlignment="Left" Padding="8,4" Margin="0,0,0,2">
+                <StackPanel>
+                  <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Folder}" Foreground="Gray" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="480" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Grid>
   </DockPanel>
 </Window>

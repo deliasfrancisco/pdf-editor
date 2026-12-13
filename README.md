@@ -42,3 +42,14 @@ Logs: `%LOCALAPPDATA%\PdfEditor\logs`.
 
 Phase 0 (Foundations): solution, WPF shell, DI, logging, PDFium win-x64 natives, build script.
 Milestone: open a PDF (Ctrl+O, or `PdfEditor.exe file.pdf`) and render page 1.
+
+Phase 1 (Viewer):
+
+| Feature | How |
+|---------|-----|
+| Continuous scrolling | All pages laid out up front; only pages near the viewport keep a bitmap, rendered one at a time in the background |
+| Zoom | Ctrl+wheel, Ctrl++ / Ctrl+-, Ctrl+1 actual size, Ctrl+2 fit width, Ctrl+0 fit page, View > Zoom presets (10%-500%) |
+| Thumbnails | Virtualized side panel, click to jump; follows the current page |
+| Search | Ctrl+F, Enter / F3 next, Shift+Enter / Shift+F3 previous, Esc clears; optional match case |
+| Select and copy | Drag over text on a page, Ctrl+C (selection stays within one page) |
+| Recent files | File > Open Recent and the start screen; stored in `%LOCALAPPDATA%\PdfEditor\recent.json` |

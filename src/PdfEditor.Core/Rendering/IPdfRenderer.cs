@@ -1,3 +1,5 @@
+using PdfEditor.Core.Text;
+
 namespace PdfEditor.Core.Rendering;
 
 /// <summary>Opens PDF files for viewing (rasterizing pages).</summary>
@@ -18,6 +20,9 @@ public interface IRenderDocument : IDisposable
 
     /// <summary>Renders a page at the given DPI (72 = 100% of PDF points).</summary>
     RenderedPage RenderPage(int pageIndex, double dpi = 96);
+
+    /// <summary>Extracts the page's text with per-character boxes in page points (top-left origin).</summary>
+    PageText GetPageText(int pageIndex);
 }
 
 public readonly record struct PageSize(double Width, double Height);
