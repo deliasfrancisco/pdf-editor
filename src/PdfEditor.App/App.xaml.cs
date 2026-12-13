@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using PdfEditor.App.Services;
 using PdfEditor.App.ViewModels;
 using PdfEditor.Core.Documents;
+using PdfEditor.Core.Editing;
 using PdfEditor.Core.Recent;
 using PdfEditor.Core.Rendering;
 using PdfEditor.Pdf.IText;
@@ -44,10 +45,12 @@ public partial class App : Application
                 // PDF engines
                 services.AddSingleton<IPdfRenderer, PdfiumRenderer>();
                 services.AddSingleton<IPdfDocumentFactory, ITextDocumentFactory>();
+                services.AddSingleton<IPdfEditor, ITextPdfEditor>();
 
                 // UI services
                 services.AddSingleton<IFileDialogService, FileDialogService>();
                 services.AddSingleton<IClipboardService, ClipboardService>();
+                services.AddSingleton<IDialogService, DialogService>();
                 services.AddSingleton<IRecentFilesStore>(new JsonRecentFilesStore(Path.Combine(DataFolder, "recent.json")));
                 services.AddSingleton(sp => new RecentFiles(sp.GetRequiredService<IRecentFilesStore>()));
 

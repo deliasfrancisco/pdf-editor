@@ -7,3 +7,8 @@ TestResults/
 *.user
 *.suo
 *.swp
+
+
+.claude/
+CLAUDE.md
+# docs/

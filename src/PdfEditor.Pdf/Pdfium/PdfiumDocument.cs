@@ -41,7 +41,15 @@ internal sealed class PdfiumDocument : IRenderDocument
         if (!File.Exists(path))
             throw new PdfOpenException($"File not found: {path}");
 
-        var bytes = File.ReadAllBytes(path);
+        return Open(File.ReadAllBytes(path), path, password);
+    }
+
+    public static PdfiumDocument Open(byte[] bytes, string path, string? password)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (bytes.Length == 0)
+            throw new PdfOpenException($"Could not open '{System.IO.Path.GetFileName(path)}': the file is empty.");
+
         var buffer = Marshal.AllocHGlobal(bytes.Length);
         Marshal.Copy(bytes, 0, buffer, bytes.Length);
 
@@ -178,14 +186,20 @@ internal sealed class PdfiumDocument : IRenderDocument
         {
             var codePoint = fpdf_text.FPDFTextGetUnicode(textPage, i);
             var box = TextRect.Empty;
-            if (codePoint is not ('\r' or '\n' or 0xFFFE) && fpdf_text.FPDFTextGetLooseCharBox(textPage, i, rect) != 0)
+            if (codePoint is not ('\r' or '\n' or 0xFFFE) && GetCharBox(textPage, i, rect, out var left, out var top, out var right, out var bottom))
             {
-                int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
-                fpdfview.FPDF_PageToDevice(page, 0, 0, deviceWidth, deviceHeight, 0, rect.Left, rect.Top, ref x1, ref y1);
-                fpdfview.FPDF_PageToDevice(page, 0, 0, deviceWidth, deviceHeight, 0, rect.Right, rect.Bottom, ref x2, ref y2);
-                box = new TextRect(
-                    Math.Min(x1, x2) / (double)Precision, Math.Min(y1, y2) / (double)Precision,
-                    Math.Max(x1, x2) / (double)Precision, Math.Max(y1, y2) / (double)Precision);
+                // Map all four corners: with rotation a page-space diagonal is not a device-space diagonal.
+                double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+                foreach (var (px, py) in new[] { (left, top), (right, top), (left, bottom), (right, bottom) })
+                {
+                    int dx = 0, dy = 0;
+                    fpdfview.FPDF_PageToDevice(page, 0, 0, deviceWidth, deviceHeight, 0, px, py, ref dx, ref dy);
+                    minX = Math.Min(minX, dx);
+                    minY = Math.Min(minY, dy);
+                    maxX = Math.Max(maxX, dx);
+                    maxY = Math.Max(maxY, dy);
+                }
+                box = new TextRect(minX / Precision, minY / Precision, maxX / Precision, maxY / Precision);
             }
 
             // PDFium returns UTF-16 code units, but be safe with full code points too.
@@ -208,6 +222,25 @@ internal sealed class PdfiumDocument : IRenderDocument
         }
 
         return new PageText(pageIndex, text.ToString(), boxes);
+    }
+
+    /// <summary>
+    /// The char's loose box (full line height, best for selection). PDFium returns a degenerate loose box
+    /// for text that is rotated inside the page, so fall back to the tight glyph box then.
+    /// </summary>
+    private static bool GetCharBox(FpdfTextpageT textPage, int index, FS_RECTF_ rect,
+        out double left, out double top, out double right, out double bottom)
+    {
+        if (fpdf_text.FPDFTextGetLooseCharBox(textPage, index, rect) != 0
+            && Math.Abs(rect.Right - rect.Left) > 0.01 && Math.Abs(rect.Top - rect.Bottom) > 0.01)
+        {
+            (left, top, right, bottom) = (rect.Left, rect.Top, rect.Right, rect.Bottom);
+            return true;
+        }
+
+        left = top = right = bottom = 0;
+        return fpdf_text.FPDFTextGetCharBox(textPage, index, ref left, ref right, ref bottom, ref top) != 0
+            && Math.Abs(right - left) > 0.01 && Math.Abs(top - bottom) > 0.01;
     }
 
     public void Dispose()

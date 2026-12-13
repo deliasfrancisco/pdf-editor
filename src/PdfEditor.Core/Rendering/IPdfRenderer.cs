@@ -6,6 +6,9 @@ namespace PdfEditor.Core.Rendering;
 public interface IPdfRenderer
 {
     IRenderDocument Open(string path, string? password = null);
+
+    /// <summary>Opens a PDF held in memory (the document being edited). <paramref name="name"/> is used in messages.</summary>
+    IRenderDocument Open(byte[] data, string name, string? password = null);
 }
 
 /// <summary>An open document that can rasterize its pages. Dispose to release native memory.</summary>

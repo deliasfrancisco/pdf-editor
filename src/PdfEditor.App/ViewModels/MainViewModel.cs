@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using PdfEditor.App.Imaging;
 using PdfEditor.App.Services;
 using PdfEditor.Core.Documents;
+using PdfEditor.Core.Editing;
 using PdfEditor.Core.Recent;
 using PdfEditor.Core.Rendering;
 using PdfEditor.Core.Text;
@@ -24,7 +25,7 @@ public sealed record RecentFileItem(string Path)
 }
 
 /// <summary>
-/// Phase 1 viewer: continuous scrolling with lazy rendering, zoom, thumbnails,
+/// Viewer (Phase 1) and editor (Phase 2, see MainViewModel.Editing.cs): continuous scrolling with lazy rendering, zoom, thumbnails,
 /// text search, text selection and recent files.
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject, IDisposable
@@ -35,11 +36,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private const double SelectionDragThreshold = 3;
 
     private readonly IPdfRenderer _renderer;
+    private readonly IPdfEditor _editor;
     private readonly IFileDialogService _fileDialogs;
+    private readonly IDialogService _dialogs;
     private readonly IClipboardService _clipboard;
     private readonly RecentFiles _recent;
     private readonly ILogger<MainViewModel> _logger;
 
+    private WorkingDocument? _working;
+    private int _viewVersion;
+    private int? _pendingPageIndex;
     private IRenderDocument? _document;
     private int _generation;
     private PageLayout? _layout;
@@ -64,16 +70,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public MainViewModel(
         IPdfRenderer renderer,
+        IPdfEditor editor,
         IFileDialogService fileDialogs,
+        IDialogService dialogs,
         IClipboardService clipboard,
         RecentFiles recent,
         ILogger<MainViewModel> logger)
     {
         _renderer = renderer;
+        _editor = editor;
         _fileDialogs = fileDialogs;
+        _dialogs = dialogs;
         _clipboard = clipboard;
         _recent = recent;
         _logger = logger;
+        SelectedColor = Colors[0];
         RefreshRecentFiles();
     }
 
@@ -86,14 +97,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public partial IReadOnlyList<PageViewModel> Pages { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WindowTitle))]
-    public partial string? FileName { get; set; }
+    public partial string WindowTitle { get; private set; } = "PDF Editor";
 
     [ObservableProperty]
     public partial string Status { get; set; } = "Open a PDF to get started.";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(OpenRecentCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -126,7 +135,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Monitor scale (1.0 = 96 dpi), so pages render sharp on high-DPI screens.</summary>
     public double MonitorScale { get; private set; } = 1.0;
 
-    public bool HasDocument => _document is not null;
+    public bool HasDocument => _document is not null && _working is not null;
 
     public int PageCount => Pages.Count;
 
@@ -139,8 +148,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsFitPage => ZoomMode == ZoomMode.FitPage;
 
     public bool HasRecentFiles => RecentFiles.Count > 0;
-
-    public string WindowTitle => FileName is null ? "PDF Editor" : $"{FileName} - PDF Editor";
 
     // ---------------------------------------------------------------- Open / recent
 
@@ -178,13 +185,46 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Opens a PDF. Pages are laid out right away and rendered lazily as they scroll into view.</summary>
     public async Task OpenFileAsync(string path)
     {
+        if (IsBusy || !await ConfirmCloseAsync()) return;
+
         IsBusy = true;
         Status = $"Opening {Path.GetFileName(path)}...";
         try
         {
+            var working = await Task.Run(() => WorkingDocument.Load(path));
+            if (await ShowDocumentAsync(working, reset: true))
+            {
+                _recent.Add(working.FilePath!);
+                RefreshRecentFiles();
+                Status = $"{PageCount} page(s)";
+                _logger.LogInformation("Opened {Path} ({Pages} pages)", path, PageCount);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = $"Could not open '{Path.GetFileName(path)}': {ex.Message}";
+            _logger.LogWarning(ex, "Failed to read {Path}", path);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="working"/> the current document, or reloads the view after an edit
+    /// (same document). The bytes are rendered from memory, so the view always matches the edits.
+    /// Returns false when the PDF could not be shown (the previous document stays).
+    /// </summary>
+    private async Task<bool> ShowDocumentAsync(WorkingDocument working, bool reset)
+    {
+        var version = ++_viewVersion;
+        var bytes = working.Bytes;
+        try
+        {
             var (document, sizes) = await Task.Run(() =>
             {
-                var doc = _renderer.Open(path);
+                var doc = _renderer.Open(bytes, working.FilePath ?? working.DisplayName);
                 try
                 {
                     var pageSizes = Enumerable.Range(0, doc.PageCount).Select(doc.GetPageSize).ToList();
@@ -197,37 +237,57 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
             });
 
-            CloseDocument();
+            // A newer edit, undo or open finished first: it wins.
+            if (version != _viewVersion)
+            {
+                document.Dispose();
+                return false;
+            }
+
+            // Where to land after the reload: the page an edit asked for, else the same spot.
+            var keepPage = Math.Clamp(_pendingPageIndex ?? CurrentPage?.Index ?? 0, 0, Math.Max(0, sizes.Count - 1));
+            var keepFraction = 0.0;
+            if (!reset && _layout is { PageCount: > 0 } old && CurrentPage is { } current && _pendingPageIndex is null)
+                keepFraction = Math.Clamp((_viewportOffset - old.TopOf(current.Index)) / old.HeightOf(current.Index), 0, 1);
+            _pendingPageIndex = null;
+
+            if (!ReferenceEquals(working, _working))
+            {
+                DetachWorking();
+                _working = working;
+                _working.ContentChanged += OnWorkingContentChanged;
+                _working.StateChanged += OnWorkingStateChanged;
+            }
+
+            CloseView();
             _document = document;
             _generation++;
             Pages = sizes.Select((size, i) => new PageViewModel(i, size)).ToList();
-            FileName = Path.GetFileName(path);
             OnPropertyChanged(nameof(HasDocument));
             OnPropertyChanged(nameof(PageCount));
+            OnWorkingStateChanged(this, EventArgs.Empty);
 
-            SetCurrentPage(Pages.Count > 0 ? Pages[0] : null);
+            var page = reset || Pages.Count == 0 ? (Pages.Count > 0 ? Pages[0] : null) : Pages[keepPage];
+            SetCurrentPage(page);
             _viewportOffset = 0;
             ApplyZoom(ZoomMode == ZoomMode.Custom ? ZoomFactor : ComputeFitZoom(ZoomMode), anchor: false);
-            ScrollRequested?.Invoke(this, 0);
-
-            _recent.Add(path);
-            RefreshRecentFiles();
-            Status = $"{document.PageCount} page(s)";
-            _logger.LogInformation("Opened {Path} ({Pages} pages)", path, document.PageCount);
+            if (page is not null && _layout is not null && !reset)
+                _viewportOffset = Math.Max(0, _layout.TopOf(page.Index) + keepFraction * _layout.HeightOf(page.Index) - (keepFraction == 0 ? PageGap / 2 : 0));
+            ScrollRequested?.Invoke(this, _viewportOffset);
+            UpdateRendering();
+            return true;
         }
         catch (PdfOpenException ex)
         {
             Status = ex.Message;
-            _logger.LogWarning(ex, "Failed to open {Path}", path);
+            _logger.LogWarning(ex, "Failed to show {Name}", working.DisplayName);
+            return false;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Status = $"Unexpected error: {ex.Message}";
-            _logger.LogError(ex, "Unexpected error opening {Path}", path);
-        }
-        finally
-        {
-            IsBusy = false;
+            _logger.LogError(ex, "Unexpected error showing {Name}", working.DisplayName);
+            return false;
         }
     }
 
@@ -238,17 +298,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasRecentFiles));
     }
 
-    private void CloseDocument()
+    /// <summary>Drops the rendered view (search, selection, bitmaps, PDFium document). The working document stays.</summary>
+    private void CloseView()
     {
         _searchCts?.Cancel();
         ClearSearchResults();
         ClearSelection();
+        CancelGesture();
         _rendered.Clear();
         _visibleThumbnails.Clear();
         _texts = new();
         _layout = null;
         _document?.Dispose();
         _document = null;
+    }
+
+    private void DetachWorking()
+    {
+        if (_working is null) return;
+        _working.ContentChanged -= OnWorkingContentChanged;
+        _working.StateChanged -= OnWorkingStateChanged;
+        _working = null;
     }
 
     // ---------------------------------------------------------------- Viewport (called by the view)
@@ -721,6 +791,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _selectionPage = null;
         if (page is not null) RefreshOverlays(page);
         CopyCommand.NotifyCanExecuteChanged();
+        HighlightSelectionCommand.NotifyCanExecuteChanged();
+        UnderlineSelectionCommand.NotifyCanExecuteChanged();
     }
 
     // ---------------------------------------------------------------- Text and overlays
@@ -767,7 +839,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        CloseDocument();
+        CloseView();
+        DetachWorking();
         _searchCts?.Dispose();
         _searchCts = null;
     }

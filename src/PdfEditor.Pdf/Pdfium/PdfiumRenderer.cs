@@ -10,4 +10,10 @@ public sealed class PdfiumRenderer : IPdfRenderer
         PdfiumLibrary.EnsureInitialized();
         return PdfiumDocument.Open(path, password);
     }
+
+    public IRenderDocument Open(byte[] data, string name, string? password = null)
+    {
+        PdfiumLibrary.EnsureInitialized();
+        return PdfiumDocument.Open(data, name, password);
+    }
 }

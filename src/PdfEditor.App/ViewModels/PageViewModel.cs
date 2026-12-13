@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PdfEditor.Core.Rendering;
@@ -46,6 +47,16 @@ public sealed partial class PageViewModel(int index, PageSize size) : Observable
     public partial BitmapSource? Thumbnail { get; set; }
 
     public ObservableCollection<OverlayRect> Overlays { get; } = [];
+
+    /// <summary>Live preview of the shape being drawn with an edit tool (DIPs relative to the page).</summary>
+    [ObservableProperty]
+    public partial Geometry? Preview { get; set; }
+
+    [ObservableProperty]
+    public partial Brush? PreviewStroke { get; set; }
+
+    [ObservableProperty]
+    public partial double PreviewThickness { get; set; } = 1;
 
     /// <summary>DPI the current <see cref="Image"/> was rendered at (0 = none). Also set after a failed render so it is not retried.</summary>
     internal double RenderedDpi { get; set; }

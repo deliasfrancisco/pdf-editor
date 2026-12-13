@@ -1,8 +1,8 @@
 namespace PdfEditor.Core.Commands;
 
 /// <summary>
-/// Every UI edit becomes a command (AddAnnotation, MovePage, ReplaceText...).
-/// Commands give undo/redo and safe save. Concrete commands come in Phase 2.
+/// Every UI edit becomes a command (rotate page, add annotation...).
+/// Commands give undo/redo and safe save.
 /// </summary>
 public interface IDocumentCommand
 {
@@ -11,4 +11,10 @@ public interface IDocumentCommand
     void Execute();
 
     void Undo();
+}
+
+/// <summary>A command that keeps data in memory (for example document snapshots), counted against <see cref="CommandHistory.MaxBytes"/>.</summary>
+public interface ISizedCommand
+{
+    long SizeBytes { get; }
 }

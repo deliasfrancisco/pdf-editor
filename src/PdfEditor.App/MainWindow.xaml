@@ -4,14 +4,17 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:PdfEditor.App.ViewModels"
+        xmlns:conv="clr-namespace:PdfEditor.App.Converters"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="{Binding WindowTitle}"
-        Width="1200" Height="850"
-        WindowStartupLocation="CenterScreen">
+        Width="1280" Height="880"
+        WindowStartupLocation="CenterScreen"
+        Closing="Window_Closing">
 
   <Window.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <conv:EnumEqualsConverter x:Key="EnumEquals" />
 
     <Style x:Key="WhenDocument" TargetType="FrameworkElement">
       <Setter Property="Visibility" Value="Collapsed" />
@@ -21,6 +24,11 @@
         </DataTrigger>
       </Style.Triggers>
     </Style>
+
+    <Style x:Key="ToolButton" TargetType="RadioButton" BasedOn="{StaticResource {x:Static ToolBar.RadioButtonStyleKey}}">
+      <Setter Property="GroupName" Value="Tools" />
+      <Setter Property="Padding" Value="5,2" />
+    </Style>
   </Window.Resources>
 
   <Window.CommandBindings>
@@ -28,8 +36,19 @@
   </Window.CommandBindings>
 
   <Window.InputBindings>
+    <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewBlankCommand}" />
     <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenCommand}" />
+    <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}" />
+    <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SaveAsCommand}" />
+    <KeyBinding Key="Z" Modifiers="Control" Command="{Binding UndoCommand}" />
+    <KeyBinding Key="Y" Modifiers="Control" Command="{Binding RedoCommand}" />
+    <KeyBinding Key="Z" Modifiers="Control+Shift" Command="{Binding RedoCommand}" />
     <KeyBinding Key="C" Modifiers="Control" Command="{Binding CopyCommand}" />
+    <KeyBinding Key="H" Modifiers="Control" Command="{Binding HighlightSelectionCommand}" />
+    <KeyBinding Key="U" Modifiers="Control" Command="{Binding UnderlineSelectionCommand}" />
+    <KeyBinding Key="R" Modifiers="Control" Command="{Binding RotateRightCommand}" />
+    <KeyBinding Key="R" Modifiers="Control+Shift" Command="{Binding RotateLeftCommand}" />
+    <KeyBinding Key="Escape" Command="{Binding CancelToolCommand}" />
     <KeyBinding Key="F3" Command="{Binding FindNextCommand}" />
     <KeyBinding Key="F3" Modifiers="Shift" Command="{Binding FindPreviousCommand}" />
     <KeyBinding Key="OemPlus" Modifiers="Control" Command="{Binding ZoomInCommand}" />
@@ -44,6 +63,12 @@
   <DockPanel>
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
+        <MenuItem Header="_New">
+          <MenuItem Header="_Blank PDF..." Command="{Binding NewBlankCommand}" InputGestureText="Ctrl+N" />
+          <MenuItem Header="From _Images..." Command="{Binding NewFromImagesCommand}" />
+          <MenuItem Header="From _Text..." Command="{Binding NewFromTextCommand}" />
+          <MenuItem Header="From Text _File..." Command="{Binding NewFromTextFileCommand}" />
+        </MenuItem>
         <MenuItem Header="_Open..." Command="{Binding OpenCommand}" InputGestureText="Ctrl+O" />
         <MenuItem Header="Open _Recent" ItemsSource="{Binding RecentFiles}"
                   IsEnabled="{Binding HasRecentFiles}">
@@ -58,10 +83,22 @@
         <MenuItem Header="_Clear Recent Files" Command="{Binding ClearRecentFilesCommand}"
                   IsEnabled="{Binding HasRecentFiles}" />
         <Separator />
+        <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S" />
+        <MenuItem Header="Save _As..." Command="{Binding SaveAsCommand}" InputGestureText="Ctrl+Shift+S" />
+        <Separator />
+        <MenuItem Header="Co_mbine Files into PDF..." Command="{Binding CombineFilesCommand}" />
+        <MenuItem Header="Sp_lit PDF..." Command="{Binding SplitCommand}" />
+        <MenuItem Header="E_xtract Pages..." Command="{Binding ExtractPagesCommand}" />
+        <Separator />
         <MenuItem Header="E_xit" Click="Exit_Click" InputGestureText="Alt+F4" />
       </MenuItem>
       <MenuItem Header="_Edit">
+        <MenuItem Header="{Binding UndoHeader}" Command="{Binding UndoCommand}" InputGestureText="Ctrl+Z" />
+        <MenuItem Header="{Binding RedoHeader}" Command="{Binding RedoCommand}" InputGestureText="Ctrl+Y" />
+        <Separator />
         <MenuItem Header="_Copy" Command="{Binding CopyCommand}" InputGestureText="Ctrl+C" />
+        <MenuItem Header="_Highlight Selection" Command="{Binding HighlightSelectionCommand}" InputGestureText="Ctrl+H" />
+        <MenuItem Header="U_nderline Selection" Command="{Binding UnderlineSelectionCommand}" InputGestureText="Ctrl+U" />
         <Separator />
         <MenuItem Header="_Find..." Command="ApplicationCommands.Find" InputGestureText="Ctrl+F" />
         <MenuItem Header="Find _Next" Command="{Binding FindNextCommand}" InputGestureText="F3" />
@@ -86,11 +123,31 @@
         <Separator />
         <MenuItem Header="_Thumbnails" IsCheckable="True" IsChecked="{Binding ShowThumbnails}" />
       </MenuItem>
+      <MenuItem x:Name="PageMenu" Header="_Page">
+        <MenuItem Header="Rotate _Right" Command="{Binding RotateRightCommand}" InputGestureText="Ctrl+R" />
+        <MenuItem Header="Rotate _Left" Command="{Binding RotateLeftCommand}" InputGestureText="Ctrl+Shift+R" />
+        <MenuItem Header="Rotate All Pages Ri_ght" Command="{Binding RotateAllRightCommand}" />
+        <MenuItem Header="Rotate All Pages Le_ft" Command="{Binding RotateAllLeftCommand}" />
+        <Separator />
+        <MenuItem Header="Move Page _Up" Command="{Binding MovePageUpCommand}" />
+        <MenuItem Header="Move Page _Down" Command="{Binding MovePageDownCommand}" />
+        <Separator />
+        <MenuItem Header="Insert _Blank Page After" Command="{Binding InsertBlankPageCommand}" />
+        <MenuItem Header="_Insert Pages from File..." Command="{Binding InsertFromFileCommand}" />
+        <Separator />
+        <MenuItem Header="_Delete Page" Command="{Binding DeletePageCommand}" />
+        <MenuItem Header="Delete Pa_ges..." Command="{Binding DeletePagesCommand}" />
+        <MenuItem Header="E_xtract Pages..." Command="{Binding ExtractPagesCommand}" />
+      </MenuItem>
     </Menu>
 
     <ToolBarTray DockPanel.Dock="Top">
       <ToolBar>
         <Button Content="Open..." Command="{Binding OpenCommand}" ToolTip="Open a PDF (Ctrl+O)" />
+        <Button Content="Save" Command="{Binding SaveCommand}" ToolTip="Save (Ctrl+S)" />
+        <Separator />
+        <Button Content="&#x21B6;" Command="{Binding UndoCommand}" ToolTip="{Binding UndoHeader}" FontSize="14" />
+        <Button Content="&#x21B7;" Command="{Binding RedoCommand}" ToolTip="{Binding RedoHeader}" FontSize="14" />
         <Separator />
         <ToggleButton Content="Thumbnails" IsChecked="{Binding ShowThumbnails}" ToolTip="Show or hide page thumbnails" />
       </ToolBar>
@@ -133,10 +190,13 @@
             </Style>
           </Button.Style>
         </Button>
+        <Separator />
+        <Button Content="&#x21BB;" Command="{Binding RotateRightCommand}" ToolTip="Rotate page right (Ctrl+R)" FontSize="14" />
+        <Button Content="&#x21BA;" Command="{Binding RotateLeftCommand}" ToolTip="Rotate page left (Ctrl+Shift+R)" FontSize="14" />
       </ToolBar>
       <ToolBar Style="{StaticResource WhenDocument}">
         <TextBlock Text="Find:" VerticalAlignment="Center" Margin="0,0,4,0" />
-        <TextBox x:Name="SearchBox" Width="200"
+        <TextBox x:Name="SearchBox" Width="180"
                  Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                  ToolTip="Enter: next match, Shift+Enter: previous, Esc: clear">
           <TextBox.InputBindings>
@@ -148,7 +208,46 @@
         <Button Content="&#x25B2;" Command="{Binding FindPreviousCommand}" ToolTip="Previous match (Shift+F3)" />
         <Button Content="&#x25BC;" Command="{Binding FindNextCommand}" ToolTip="Next match (F3)" />
         <CheckBox Content="Match case" IsChecked="{Binding MatchCase}" VerticalAlignment="Center" Margin="4,0" />
-        <TextBlock Text="{Binding SearchStatus}" VerticalAlignment="Center" Margin="4,0" MinWidth="80" />
+        <TextBlock Text="{Binding SearchStatus}" VerticalAlignment="Center" Margin="4,0" MinWidth="70" />
+      </ToolBar>
+      <!-- Edit tools: what a drag on the page does. -->
+      <ToolBar Band="1" Style="{StaticResource WhenDocument}">
+        <RadioButton Content="Select" Style="{StaticResource ToolButton}" ToolTip="Select and copy text (Esc)"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Select}" />
+        <RadioButton Content="Highlight" Style="{StaticResource ToolButton}" ToolTip="Drag over text to highlight it"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Highlight}" />
+        <RadioButton Content="Underline" Style="{StaticResource ToolButton}" ToolTip="Drag over text to underline it"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Underline}" />
+        <RadioButton Content="Note" Style="{StaticResource ToolButton}" ToolTip="Click to add a sticky note"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Note}" />
+        <RadioButton Content="Draw" Style="{StaticResource ToolButton}" ToolTip="Freehand drawing"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Draw}" />
+        <RadioButton Content="&#x25AD;" Style="{StaticResource ToolButton}" ToolTip="Rectangle" FontSize="14"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Rectangle}" />
+        <RadioButton Content="&#x25EF;" Style="{StaticResource ToolButton}" ToolTip="Ellipse"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Ellipse}" />
+        <RadioButton Content="&#x2571;" Style="{StaticResource ToolButton}" ToolTip="Line"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Line}" />
+        <RadioButton Content="Text box" Style="{StaticResource ToolButton}" ToolTip="Add new text to the page"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=TextBox}" />
+        <RadioButton Content="Image" Style="{StaticResource ToolButton}" ToolTip="Add an image to the page"
+                     IsChecked="{Binding Tool, Converter={StaticResource EnumEquals}, ConverterParameter=Image}" />
+        <Separator />
+        <TextBlock Text="Color:" VerticalAlignment="Center" Margin="2,0" />
+        <ComboBox ItemsSource="{Binding Colors}" SelectedItem="{Binding SelectedColor}" Width="90" ToolTip="Color for marks, shapes and text">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="{x:Type vm:ColorOption}">
+              <StackPanel Orientation="Horizontal">
+                <Border Width="14" Height="14" Background="{Binding Brush}" BorderBrush="Gray" BorderThickness="1" Margin="0,0,6,0" />
+                <TextBlock Text="{Binding Name}" />
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Text="Line:" VerticalAlignment="Center" Margin="6,0,2,0" />
+        <ComboBox ItemsSource="{Binding StrokeWidths}" SelectedItem="{Binding StrokeWidth}" Width="48" ToolTip="Line width (points) for drawing and shapes" />
+        <TextBlock Text="Font:" VerticalAlignment="Center" Margin="6,0,2,0" />
+        <ComboBox ItemsSource="{Binding FontSizes}" SelectedItem="{Binding FontSize}" Width="52" ToolTip="Font size (points) for text boxes" />
       </ToolBar>
     </ToolBarTray>
 
@@ -169,22 +268,43 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <!-- Thumbnails: virtualized, so only visible thumbnails are created and rendered. -->
+      <!-- Thumbnails: virtualized, so only visible thumbnails are created and rendered. Drag to reorder pages. -->
       <ListBox x:Name="ThumbnailList" Grid.Column="0" Width="170"
                Visibility="{Binding ShowThumbnails, Converter={StaticResource BoolToVisibility}}"
                ItemsSource="{Binding Pages}"
                SelectedItem="{Binding CurrentPage, Mode=OneWay}"
                SelectionChanged="ThumbnailList_SelectionChanged"
+               AllowDrop="True"
+               DragOver="ThumbnailList_DragOver"
+               Drop="ThumbnailList_Drop"
                Background="#FF3C3F41" BorderThickness="0"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                VirtualizingPanel.IsVirtualizing="True"
                VirtualizingPanel.VirtualizationMode="Standard">
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Rotate _Right" Command="{Binding RotateRightCommand}" />
+            <MenuItem Header="Rotate _Left" Command="{Binding RotateLeftCommand}" />
+            <Separator />
+            <MenuItem Header="Move _Up" Command="{Binding MovePageUpCommand}" />
+            <MenuItem Header="Move _Down" Command="{Binding MovePageDownCommand}" />
+            <Separator />
+            <MenuItem Header="Insert _Blank Page After" Command="{Binding InsertBlankPageCommand}" />
+            <MenuItem Header="_Insert Pages from File..." Command="{Binding InsertFromFileCommand}" />
+            <Separator />
+            <MenuItem Header="E_xtract Pages..." Command="{Binding ExtractPagesCommand}" />
+            <MenuItem Header="_Delete Page" Command="{Binding DeletePageCommand}" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="6" />
             <EventSetter Event="Loaded" Handler="Thumbnail_Loaded" />
             <EventSetter Event="Unloaded" Handler="Thumbnail_Unloaded" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="Thumbnail_PreviewMouseLeftButtonDown" />
+            <EventSetter Event="PreviewMouseMove" Handler="Thumbnail_PreviewMouseMove" />
+            <EventSetter Event="PreviewMouseRightButtonDown" Handler="Thumbnail_PreviewMouseRightButtonDown" />
           </Style>
         </ListBox.ItemContainerStyle>
         <ListBox.ItemTemplate>
@@ -214,7 +334,8 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="{x:Type vm:PageViewModel}">
               <Grid Width="{Binding Width}" Height="{Binding Height}" Margin="0,0,0,12"
-                    HorizontalAlignment="Center" Background="White" Cursor="IBeam"
+                    HorizontalAlignment="Center" Background="White" ClipToBounds="True"
+                    Cursor="{Binding DataContext.PageCursor, RelativeSource={RelativeSource AncestorType=Window}}"
                     MouseLeftButtonDown="Page_MouseLeftButtonDown"
                     MouseMove="Page_MouseMove"
                     MouseLeftButtonUp="Page_MouseLeftButtonUp">
@@ -245,6 +366,9 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <!-- Live preview while drawing with an edit tool. -->
+                <Path Data="{Binding Preview}" Stroke="{Binding PreviewStroke}" StrokeThickness="{Binding PreviewThickness}"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" IsHitTestVisible="False" />
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -263,6 +387,11 @@
           </Style>
         </StackPanel.Style>
         <Button Content="Open a PDF...  (Ctrl+O)" Command="{Binding OpenCommand}" Padding="16,8" FontSize="14" />
+        <UniformGrid Columns="3" Margin="0,8,0,0">
+          <Button Content="New blank" Command="{Binding NewBlankCommand}" Padding="8,6" Margin="0,0,4,0" />
+          <Button Content="From images" Command="{Binding NewFromImagesCommand}" Padding="8,6" Margin="0,0,4,0" />
+          <Button Content="Combine PDFs" Command="{Binding CombineFilesCommand}" Padding="8,6" />
+        </UniformGrid>
         <TextBlock Text="Recent files" Foreground="White" FontWeight="SemiBold" Margin="0,24,0,6"
                    Visibility="{Binding HasRecentFiles, Converter={StaticResource BoolToVisibility}}" />
         <ItemsControl ItemsSource="{Binding RecentFiles}">
